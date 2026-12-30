@@ -13,30 +13,3 @@ jobs:
         CC=clang cmake -S . -B b -DCMAKE_BUILD_TYPE=Debug -DBUILD_SHARED_LIBS=OFF -DFSLSTYLE=${{ matrix.fsl }} -DCMAKE_C_FLAGS="-Wall -Wextra ${{ matrix.san }}" > c.txt 2>&1 || tail -30 c.txt
         cmake --build b -j4 > m.txt 2>&1 || tail -30 m.txt; grep -A4 'nifti[12]_io.c.*warning' m.txt | head -20
         cd b; ctest -j4 --output-on-failure > ../t.txt 2>&1 || true; grep -E 'tests passed|\(Failed\)' ../t.txt | sed 's/^/CASE /'; grep -A12 "same_basename .*Failed" ../t.txt | head -40
-  itk:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 40
-    steps:
-    - uses: actions/checkout@v4
-      with: {path: n}
-    - run: |
-        sudo apt-get install -y -q ninja-build >/dev/null
-        git clone -q --depth 1 https://github.com/InsightSoftwareConsortium/ITK.git I; git -C I log -1 --format='CASE ITK main %h %cd'
-        cat > b.sh <<'Q'
-        cmake -S I -B B -G Ninja -DCMAKE_BUILD_TYPE=Release -DITK_BUILD_DEFAULT_MODULES=OFF -DModule_ITKIONIFTI=ON -DBUILD_TESTING=OFF -DBUILD_EXAMPLES=OFF > c.txt 2>&1 || tail -20 c.txt
-        cmake --build B > m.txt 2>&1 || tail -20 m.txt
-        mkdir -p p; cp n/zz/itk_read.cxx p/; printf 'cmake_minimum_required(VERSION 3.22)\nproject(p CXX)\nfind_package(ITK COMPONENTS ITKIONIFTI ITKIOImageBase REQUIRED)\ninclude(${ITK_USE_FILE} OPTIONAL)\nadd_executable(p itk_read.cxx)\ntarget_link_libraries(p ${ITK_LIBRARIES})\n' > p/CMakeLists.txt
-        rm -rf PB R; cmake -S p -B PB -G Ninja -DITK_DIR=$PWD/B -DCMAKE_BUILD_TYPE=Release > c2.txt 2>&1 || tail -20 c2.txt; cmake --build PB 2>&1 | tail -25
-        mkdir R; cd R; ../PB/p
-        Q
-        echo 'CASE == before'; bash b.sh
-        python3 - <<'P'
-        # same edit as in the library, applied to ITK's copy
-        s=open('n/niftilib/nifti1_io.c').read(); f='I/Modules/ThirdParty/NIFTI/src/nifti/niftilib/nifti1_io.c'; t=open(f).read()
-        def fn(x,n): i=x.index('\nchar * '+n+'('); return i,x.index('\n}\n',i)
-        for n in ('nifti_findimgname',):
-            a,b=fn(s,n); c,d=fn(t,n); t=t[:c]+s[a:b]+t[d:]
-        i=s.index('   /**- the header of an .img.gz file is'); j=s.index('   if (nifti_fileexists(hdrname)) { free(basename); return hdrname; }\n   #endif',i)
-        k='   if (nifti_fileexists(hdrname)) { free(basename); return hdrname; }\n   #endif'; assert t.count(k)==1; t=t.replace(k,s[i:j]+k); open(f,'w').write(t)
-        P
-        git -C I diff --stat; echo 'CASE == after'; bash b.sh
