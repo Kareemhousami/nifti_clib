@@ -2,9 +2,9 @@ name: Build and Test
 
 on:
   push:
-    branches: [ master ]
+    branches: [ "master", "ci/full" ]
   pull_request:
-    branches: [ master ]
+    branches: [ "master", "ci/full" ]
 
 jobs:
   build:
